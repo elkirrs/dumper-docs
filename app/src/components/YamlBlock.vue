@@ -1,25 +1,24 @@
 <template>
-  <v-card flat class="pa-4 pl-16 yaml-card-item ">
+  <div class="yaml-card-item">
 
-    <!-- Кнопка копирования -->
     <v-btn
-      icon
-      density="comfortable"
+      size="small"
+      variant="outlined"
       class="copy-btn"
-      color="grey-lighten-1"
+      prepend-icon="mdi-content-copy"
+      aria-label="Copy YAML configuration"
       @click="copy"
     >
-      <v-icon>mdi-content-copy</v-icon>
+      Copy
     </v-btn>
 
-    <!-- YAML -->
-    <pre class="yaml-content pt-5">{{ yamlText }}</pre>
+    <pre class="yaml-content"><code>{{ yamlText }}</code></pre>
 
-  </v-card>
+  </div>
 </template>
 
 <script>
-import yaml from "js-yaml";
+import { Document, isScalar, isSeq, visit } from "yaml";
 
 export default {
   name: "YamlBlock",
@@ -34,9 +33,13 @@ export default {
   computed: {
     yamlText() {
       if (!this.item || !this.item.value) return "";
-      return yaml.dump(this.item.value, {
-        indent: 2,
+      const document = new Document(this.item.value);
+      visit(document, (key, node, path) => {
+        if (key !== "key" && isScalar(node) && typeof node.value === "string" && !isSeq(path.at(-1))) {
+          node.type = "QUOTE_DOUBLE";
+        }
       });
+      return document.toString({ indent: 2 });
     }
   },
 
@@ -51,24 +54,45 @@ export default {
 
 <style scoped>
 .yaml-card-item {
-  background-color: #1e1e2f;
-  overflow-x: auto;
-  color: #fff;
-  font-family: "JetBrains Mono", monospace;
-  border-radius: 0;
+  position: relative;
+  min-width: 0;
+  background: #101725;
 }
 
 .yaml-content {
   margin: 0;
-  font-size: 14px;
+  padding: 3.75rem 1.5rem 1.5rem;
+  overflow-x: auto;
+  color: #dbe6f5;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.8125rem;
   white-space: pre;
-  line-height: 1.5;
+  line-height: 1.75;
+  tab-size: 2;
 }
 
 .copy-btn {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  z-index: 1;
+  top: 0.75rem;
+  right: 1rem;
+  color: #d2def0;
+  border-color: #52647e;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
+.copy-btn:hover {
+  background: #263650;
+}
+
+@media (max-width: 600px) {
+  .yaml-content {
+    padding-inline: 1rem;
+    font-size: 0.75rem;
+  }
+}
 </style>
