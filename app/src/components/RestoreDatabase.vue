@@ -1,8 +1,8 @@
 <template>
   <h2>{{ title }}</h2>
 
-  <div v-for="item in items" class="pb-8">
-    <p>
+  <div v-for="(item, index) in items" :key="index" class="restore-item">
+    <p class="restore-description">
       <template v-for="(part, index) in tokenize(item.title)" :key="index">
         <Chip v-if="part.type === 'chip'" :items="[part.text]" />
         <span v-else>{{ part.text }}</span>
@@ -11,7 +11,7 @@
     <v-alert
       border="start"
       color="dark"
-      class="alert-text"
+      class="restore-command"
     >
       {{ item.value }}
     </v-alert>
@@ -62,8 +62,27 @@ export default {
 }
 </script>
 
-<style>
-  .alert-text {
-  white-space: pre-line;
+<style scoped>
+.restore-item {
+  margin-top: 18px;
+}
+
+.restore-description {
+  margin-bottom: 10px;
+}
+
+.restore-command {
+  background: #172234 !important;
+  border: 1px solid #303d51;
+  border-radius: 10px;
+  color: #e6edf7 !important;
+}
+
+.restore-command :deep(.v-alert__content) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.7;
 }
 </style>

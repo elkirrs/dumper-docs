@@ -23,6 +23,8 @@ import { Document, isScalar, isSeq, visit } from "yaml";
 export default {
   name: "YamlBlock",
 
+  emits: ["copy", "copy-error"],
+
   props: {
     item: {
       type: Object,
@@ -45,8 +47,13 @@ export default {
 
   methods: {
     async copy() {
-      await navigator.clipboard.writeText(this.yamlText);
-      this.$emit("copy");
+      try {
+        await navigator.clipboard.writeText(this.yamlText);
+        this.$emit("copy");
+      } catch (error) {
+        console.error("Could not copy YAML:", error);
+        this.$emit("copy-error");
+      }
     }
   }
 };

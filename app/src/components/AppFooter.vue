@@ -1,12 +1,6 @@
 <template>
-  <v-footer app class="text-center d-flex float-end">
-
+  <v-footer class="docs-footer">
+    <span>Dumper documentation</span>
+    <a href="https://github.com/elkirrs/dumper" rel="noopener">View on GitHub ↗</a>
   </v-footer>
 </template>
-<script>
-export default {
-  data() {
-    return {}
-  }
-}
-</script>

@@ -11,6 +11,9 @@ import { routes } from 'vue-router/auto-routes'
 const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    return savedPosition || { top: 0 }
+  },
 })
 
 // Workaround for https://github.com/vitejs/vite/issues/11804
@@ -21,7 +24,9 @@ router.onError((err, to) => {
     } else {
       console.log('Reloading page to fix dynamic import error')
       localStorage.setItem('vuetify:dynamic-reload', 'true')
-      location.assign(to.fullPath)
+      // Changing only the hash does not reload the failed module.
+      history.replaceState(history.state, '', router.resolve(to).href)
+      location.reload()
     }
   } else {
     console.error(err)

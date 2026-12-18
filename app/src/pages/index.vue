@@ -16,7 +16,7 @@
       :width="700"
       aspect-ratio="16/9"
       cover
-      src="/dumper.gif"
+      :src="`${baseUrl}dumper.gif`"
     ></v-img>
   </div>
 
@@ -26,7 +26,10 @@
 
     <span>You can install Dumper using the installation script or download archive: </span>
     <span>
-        <a :href="'https://github.com/elkirrs/dumper/releases/tag/' + version">Dumper</a>
+        <a :href="version
+          ? 'https://github.com/elkirrs/dumper/releases/tag/' + encodeURIComponent(version)
+          : 'https://github.com/elkirrs/dumper/releases'"
+        >Dumper</a>
       </span>
     <v-alert
       border="start"
@@ -56,6 +59,7 @@
 export default {
   data() {
     return {
+      baseUrl: import.meta.env.BASE_URL,
       version: "",
       loading: false,
       launch: [
@@ -147,8 +151,11 @@ export default {
       const response = await fetch(
         'https://api.github.com/repos/elkirrs/dumper/releases/latest'
       )
+      if (!response.ok) throw new Error(`GitHub returned ${response.status}`)
       const data = await response.json()
-
+      if (typeof data.tag_name !== 'string' || !data.tag_name) {
+        throw new Error('GitHub response did not contain a release tag')
+      }
       this.version = data.tag_name
     } catch (e) {
       console.error('Error loading version:', e)

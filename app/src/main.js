@@ -15,6 +15,7 @@ import { createApp } from 'vue'
 
 // Styles
 import 'unfonts.css'
+import './styles/docs.css'
 
 const app = createApp(App)
 

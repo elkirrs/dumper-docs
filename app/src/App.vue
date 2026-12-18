@@ -1,48 +1,39 @@
 <template>
   <v-app :theme="theme">
-    <!-- TOP BAR -->
-    <v-app-bar app elevation="1">
-      <v-app-bar-nav-icon v-if="isMobile" @click="drawer = !drawer"/>
-
-      <v-spacer v-if="isMobile"></v-spacer>
-
-      <div :class="!isMobile ? 'pa-16' : 'd-flex justify-center'">
-        <a
-          href="/dumper/"
-          rel="noopener"
-        >
-          <v-img
-            :width="isMobile ? 100 : 135"
-            aspect-ratio="16/9"
-            cover
-            src="/dumper.svg"
-          ></v-img>
-        </a>
-      </div>
-
-      <v-spacer></v-spacer>
-
-      <div :class="!isMobile ? 'pr-16': 'pr-4'">
-        <a
-          href="https://github.com/elkirrs/dumper"
-          rel="noopener"
-        >
-          <v-avatar size="28" image="/github.svg"></v-avatar>
-        </a>
-      </div>
-
+    <v-app-bar app elevation="0" height="72" class="docs-header">
+      <v-app-bar-nav-icon
+        v-if="isMobile"
+        aria-label="Toggle navigation"
+        :aria-expanded="drawer"
+        aria-controls="docs-navigation"
+        @click="drawer = !drawer"
+      />
+      <router-link to="/" class="docs-brand" aria-label="Dumper documentation home">
+        <img :src="`${baseUrl}dumper.svg`" alt="Dumper" />
+        <span>Documentation</span>
+      </router-link>
+      <v-spacer />
+      <a
+        href="https://github.com/elkirrs/dumper"
+        class="docs-github"
+        rel="noopener"
+        aria-label="Dumper on GitHub"
+      >
+        <v-icon size="20" aria-hidden="true">mdi-github</v-icon>
+        <span>GitHub</span>
+        <v-icon size="15" aria-hidden="true">mdi-arrow-top-right</v-icon>
+      </a>
     </v-app-bar>
 
-    <!-- SIDE MENU -->
     <v-navigation-drawer
       v-model="drawer"
+      id="docs-navigation"
       app
-      floating
-      expand-on-hover
-      width="300"
-      :class="!isMobile ? 'pl-12 pt-6' : 'pt-4 pl-2 pr-2'"
+      width="288"
+      class="docs-navigation"
       :temporary="isMobile"
     >
+      <div class="docs-navigation-label">Explore</div>
       <v-list nav density="compact">
         <v-list-item title="Home" to="/"/>
       </v-list>
@@ -117,9 +108,8 @@
 
     </v-navigation-drawer>
 
-    <!-- MAIN CONTENT -->
-    <v-main>
-      <v-container class="pt-8">
+    <v-main class="docs-main">
+      <v-container class="docs-content">
         <router-view/>
       </v-container>
     </v-main>
@@ -134,17 +124,15 @@ import {useRoute} from "vue-router"
 import {useDisplay} from "vuetify"
 
 const theme = ref("light")
+const baseUrl = import.meta.env.BASE_URL
 const open = ref([])
 const route = useRoute()
 
-const stars = ref(null)
 const version = ref(null)
-const loadingStars = ref(false)
 
 const {smAndDown} = useDisplay()
 const isMobile = smAndDown
-let drawer;
-drawer = ref(!isMobile.value);
+const drawer = ref(!isMobile.value)
 
 watch(isMobile, (mobile) => {
   drawer.value = !mobile
@@ -199,7 +187,7 @@ watch(
       open.value.push("Configuration", "Databases")
     } else if (crypt.some(([_, url]) => url === path)) {
       open.value.push("Configuration", "Crypt")
-    } else if (["/overview", "/settings", "/shell", "/docker"].includes(path)) {
+    } else if (["/overview", "/settings", "/servers", "/template", "/shell", "/docker"].includes(path)) {
       open.value.push("Configuration")
     }
   },
@@ -210,18 +198,14 @@ onMounted(async () => {
     const response = await fetch(
       'https://api.github.com/repos/elkirrs/dumper/releases/latest'
     )
+    if (!response.ok) throw new Error(`GitHub returned ${response.status}`)
     const data = await response.json()
-
+    if (typeof data.tag_name !== 'string' || !data.tag_name) {
+      throw new Error('GitHub response did not contain a release tag')
+    }
     version.value = data.tag_name
   } catch (e) {
     console.error('Error loading version:', e)
-  } finally {
   }
 })
 </script>
-
-<style scoped>
-h2 {
-  margin: 0;
-}
-</style>

@@ -36,11 +36,11 @@
           :key="item.title"
           :value="item.title"
         >
-          <YamlBlock :item="item" @copy="showSnackbar"/>
+          <YamlBlock :item="item" @copy="showCopySuccess" @copy-error="showCopyError"/>
         </v-tabs-window-item>
       </v-tabs-window>
 
-      <YamlBlock v-else :item="safeList[0]" @copy="showSnackbar"/>
+      <YamlBlock v-else :item="safeList[0]" @copy="showCopySuccess" @copy-error="showCopyError"/>
 
     </v-card>
 
@@ -48,9 +48,9 @@
       v-model="snackbar"
       timeout="2000"
       location="top center"
-      color="secondary"
+      :color="snackbarColor"
     >
-      YAML copied!
+      {{ snackbarMessage }}
     </v-snackbar>
   </div>
 </template>
@@ -71,6 +71,8 @@ const props = defineProps({
 });
 
 const snackbar = ref(false);
+const snackbarMessage = ref("");
+const snackbarColor = ref("secondary");
 const tab = ref(null);
 const safeList = computed(() =>
   Array.isArray(props.configObject)
@@ -89,7 +91,15 @@ watch(
   {immediate: true}
 );
 
-function showSnackbar() {
+function showCopySuccess() {
+  snackbarMessage.value = "YAML copied!";
+  snackbarColor.value = "secondary";
+  snackbar.value = true;
+}
+
+function showCopyError() {
+  snackbarMessage.value = "Could not copy YAML. Please copy it manually.";
+  snackbarColor.value = "error";
   snackbar.value = true;
 }
 </script>
