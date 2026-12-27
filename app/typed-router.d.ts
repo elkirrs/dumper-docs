@@ -36,6 +36,7 @@ declare module 'vue-router/auto-routes' {
     '/databases/opensearch': RouteRecordInfo<'/databases/opensearch', '/databases/opensearch', Record<never, never>, Record<never, never>>,
     '/databases/psql': RouteRecordInfo<'/databases/psql', '/databases/psql', Record<never, never>, Record<never, never>>,
     '/databases/redis': RouteRecordInfo<'/databases/redis', '/databases/redis', Record<never, never>, Record<never, never>>,
+    '/databases/scylladb': RouteRecordInfo<'/databases/scylladb', '/databases/scylladb', Record<never, never>, Record<never, never>>,
     '/databases/sqlite': RouteRecordInfo<'/databases/sqlite', '/databases/sqlite', Record<never, never>, Record<never, never>>,
     '/docker': RouteRecordInfo<'/docker', '/docker', Record<never, never>, Record<never, never>>,
     '/overview': RouteRecordInfo<'/overview', '/overview', Record<never, never>, Record<never, never>>,
@@ -138,6 +139,10 @@ declare module 'vue-router/auto-routes' {
     }
     'src/pages/databases/redis.vue': {
       routes: '/databases/redis'
+      views: never
+    }
+    'src/pages/databases/scylladb.vue': {
+      routes: '/databases/scylladb'
       views: never
     }
     'src/pages/databases/sqlite.vue': {

@@ -12,14 +12,31 @@
         utility to backup {{ database }} database.
       </p>
       <p>The first step is to install the utility to create a database dump for your env.</p>
-      <p>The final backup file will always be archived.</p>
+      <p>The final backup file is always a .tar.gz archive, regardless of the archive flag.</p>
+      <p>
+        Dumper creates a tagged snapshot with nodetool, then archives only files
+        from that tag. With options.inc_tables, only the listed tables are
+        included. Older snapshots are excluded. The archive preserves paths
+        such as keyspace/table-id/snapshots/tag/file.
+      </p>
+      <p>
+        The remote shell must support Bash process substitution. Archiving uses
+        tar --null --files-from &lt;(cd ... &amp;&amp; find ... -print0) to preserve
+        filenames. Both tar and find exit statuses are checked; a failed run
+        may leave a partial archive that must not be used for restoration.
+      </p>
+      <p>Snapshots are local to a Cassandra node; back up each required cluster node.</p>
     </v-alert>
   </div>
 
   <div class="pb-5">
     <v-alert variant="text" type="warning" density="compact">
       <p>
-        If you are using docker, you must have a backup path similar to the path to the server.</p>
+        With Docker, nodetool runs inside the container, but tar and find run
+        on the SSH host. Bind-mount the Cassandra data directory to the host
+        and set dir_remote to that host directory. The SSH user needs read
+        access to snapshot files and write access to the archive directory.
+      </p>
     </v-alert>
   </div>
 
@@ -36,22 +53,67 @@
 
 
   <div class="pb-5">
+    <BackupCommand :command="backupCommand">
+      <template #description>
+        <p>
+          This native example runs in Bash on the SSH server. It backs up the
+          dumper_test keyspace from /var/lib/cassandra/data using the example tag
+          dev_vm-2_srv_dumper_test. Dumper generates the tag from the configured
+          filename template; use a unique tag for each backup.
+        </p>
+      </template>
+      <template #notes>
+        <p>
+          The output is /var/lib/cassandra/data/dev_vm-2_srv_dumper_test.tar.gz.
+          With remove_dump enabled, clearsnapshot runs only after successful
+          archiving and file discovery; it removes the snapshot, not the archive.
+        </p>
+      </template>
+    </BackupCommand>
+  </div>
+
+  <div class="pb-5">
     <RestoreDatabase :items="restoreDatabase"/>
+    <p>
+      The example below is a destructive, single-table restore outline:
+      TRUNCATE removes existing table data. Extract the archive first, restore
+      the required schema, and replace the snapshot and destination paths with
+      the actual table directories. Restore permissions for the Cassandra user.
+      Follow the
+      <a href="https://cassandra.apache.org/doc/stable/cassandra/managing/operating/backups.html">
+        Apache Cassandra backup and restore documentation
+      </a>
+      for your version and deployment.
+    </p>
   </div>
 
 </template>
 
 
 <script>
+import BackupCommand from "@/components/BackupCommand.vue";
 import RestoreDatabase from "@/components/RestoreDatabase.vue";
 
 export default {
-  components: {RestoreDatabase},
+  components: {BackupCommand, RestoreDatabase},
   data() {
     return {
       driver: "cassandra",
       database: "Apache Cassandra",
       utility: ['nodetool'],
+      backupCommand: String.raw`nodetool snapshot -t 'dev_vm-2_srv_dumper_test' 'dumper_test' && \
+(
+  tar -czf '/var/lib/cassandra/data/dev_vm-2_srv_dumper_test.tar.gz' \
+    -C '/var/lib/cassandra/data' --null \
+    --files-from <(cd '/var/lib/cassandra/data' && \
+      find 'dumper_test' -type f \
+        -path '*/snapshots/dev_vm-2_srv_dumper_test/*' -print0)
+  archive_status=$?
+  wait "$!"
+  find_status=$?
+  [ "$find_status" -eq 0 ] || exit "$find_status"
+  exit "$archive_status"
+) && nodetool clearsnapshot -t 'dev_vm-2_srv_dumper_test'`,
       snackbar: false,
       configKeys: [
         {
@@ -91,7 +153,7 @@ export default {
         },
         {
           key: "remove_dump",
-          value: "Remove dump file after created (default true)",
+          value: "Clear the tagged snapshot after successful archiving (default true)",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
@@ -126,12 +188,12 @@ export default {
           info: {text: '', link: ''},
           sub: [
             {key: 'source', value: "Full path to dump util", type: "string", required: false},
-            {key: 'inc_tables', value: "Create a table dump include only tables from this list", type: "array", required: false},
+            {key: 'inc_tables', value: "Table names within the configured keyspace to snapshot and archive; omitted means all tables", type: "array", required: false},
           ],
         },
         {
           key: "dir_remote",
-          value: "Dir remote for dumps",
+          value: "Host Cassandra data directory containing the keyspace directories; archives are written here",
           type: "string",
           required: false,
           info: {
@@ -144,10 +206,10 @@ export default {
       restoreDatabase: [
         {
           title: 'Use this command to restore database',
-          value: '$ nodetool disableautocompaction testks events  \\ \n'
-           + ' && nodetool truncate testks events \\ \n'
-           + ' && cp snapshots/.../*.db table-dir/ \\ \n'
-           + ' && nodetool refresh testks events \\ \n'
+          value: '$ nodetool disableautocompaction testks events \\\n'
+           + ' && cqlsh --execute "TRUNCATE testks.events;" \\\n'
+           + ' && cp extracted/testks/events-table-id/snapshots/tag/*.db table-dir/ \\\n'
+           + ' && nodetool refresh testks events \\\n'
            + ' && nodetool enableautocompaction testks events'
         },
       ],
@@ -180,6 +242,19 @@ export default {
         }
       },
       {
+        title: 'Selected tables',
+        value: {
+          databases: {
+            cassandra_db: {
+              ...this.configBase,
+              options: {
+                inc_tables: ["events", "users"],
+              }
+            }
+          }
+        }
+      },
+      {
         title: 'archive',
         value: {
           databases: {
@@ -196,6 +271,7 @@ export default {
           databases: {
             cassandra_db: {
               ...this.configBase,
+              dir_remote: "/srv/cassandra/data",
               docker: {
                 enabled: true,
                 command: "docker compose --file /var/www/docker-compose.yaml exec -T cassandra"

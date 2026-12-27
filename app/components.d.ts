@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppFooter: typeof import('./src/components/AppFooter.vue')['default']
+    BackupCommand: typeof import('./src/components/BackupCommand.vue')['default']
     Chip: typeof import('./src/components/Chip.vue')['default']
     List: typeof import('./src/components/List.vue')['default']
     RequiredTool: typeof import('./src/components/RequiredTool.vue')['default']

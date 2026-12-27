@@ -167,6 +167,7 @@ const databases = [
   ["Firebird", "/databases/firebird"],
   ["Apache Cassandra", "/databases/cassandra"],
   ["CockroachDB", "/databases/cockroachdb"],
+  ["ScyllaDB", "/databases/scylladb"],
   ["Open Search", "/databases/opensearch"],
   ["Elastic Search", "/databases/elasticsearch"],
 ].sort((a, b) => a[0].localeCompare(b[0]))
