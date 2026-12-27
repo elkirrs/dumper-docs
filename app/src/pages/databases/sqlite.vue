@@ -11,7 +11,26 @@
         <Chip :items="utility"/>
         utility to backup {{ database }} database.
       </p>
-      <p>The first step is to install the utility to create a database dump for your env.</p>
+      <p>
+        Install sqlite3 where the configured database file is accessible. The
+        driver runs sqlite3 options.path .dump and creates a logical SQL export
+        containing schema and data; it does not copy the SQLite database file.
+      </p>
+      <p>
+        With archive: false, output is .sql. With archive: true, gzip
+        compresses stdout to .sql.gz. The source path must already exist and
+        be readable: sqlite3 creates a new empty database if the configured
+        path is missing, which can otherwise produce a misleading empty dump.
+      </p>
+      <p>
+        For Docker, sqlite3 runs in the container; stdout redirection and gzip
+        run on the SSH host. Mount the source database at the same path inside
+        the container, and ensure the host output directory exists and is
+        writable. If the SQLite database uses WAL mode, access it through
+        sqlite3 rather than copying only its main file. For a binary copy or
+        live application backup workflow, use SQLite's backup API or CLI
+        .backup command instead.
+      </p>
     </v-alert>
   </div>
 
@@ -23,28 +42,64 @@
 
   <div class="pb-5">
     <YamlViewer :configObject="yamlConfig"/>
-
   </div>
 
+  <div class="pb-5">
+    <BackupCommand title="SQLite SQL backup command" :command="backupCommand">
+      <template #description>
+        <p>
+          Native example for the existing database file
+          /tmp/dumper-test/sqlite/native.db, format: sql and archive: false.
+          dev_sqlite_native is an illustrative dump-template filename.
+        </p>
+      </template>
+      <template #notes>
+        <p>
+          The command writes /tmp/dumps/dev_sqlite_native.sql. Set archive:
+          true to gzip the SQL stream into dev_sqlite_native.sql.gz.
+        </p>
+      </template>
+    </BackupCommand>
+  </div>
 
   <div class="pb-5">
     <RestoreDatabase :items="restoreDatabase"/>
+    <p>
+      Restore into a new, empty file because the SQL dump recreates objects
+      and does not replace an existing database file. Keep the .sql.gz suffix
+      compressed on disk if desired; the pipeline example streams it directly
+      into sqlite3. Verify with PRAGMA integrity_check and inspect expected
+      tables and rows before using the restored file.
+    </p>
+    <p>
+      See the official
+      <a href="https://www.sqlite.org/cli.html#converting_an_entire_database_to_a_text_file">
+        SQLite CLI .dump documentation
+      </a>
+      and
+      <a href="https://www.sqlite.org/backup.html">
+        SQLite backup API documentation
+      </a>.
+    </p>
   </div>
 
 </template>
 
 
 <script>
+import BackupCommand from "@/components/BackupCommand.vue";
 import RestoreDatabase from "@/components/RestoreDatabase.vue";
 
 export default {
-  components: {RestoreDatabase},
+  components: {BackupCommand, RestoreDatabase},
   data() {
     return {
       driver: "sqlite",
       database: "SQLite",
       utility: ['sqlite3'],
       snackbar: false,
+      backupCommand: String.raw`sqlite3 /tmp/dumper-test/sqlite/native.db .dump \
+  > /tmp/dumps/dev_sqlite_native.sql`,
       configKeys: [
         {
           key: "title",
@@ -55,18 +110,18 @@ export default {
         },
         {
           key: "name",
-          value: "Database name (by default, the key name)",
+          value: "Backup name used in output filename; source file is options.path",
           type: "string",
           required: true,
           info: {text: '', link: ''}
         },
-        {key: "user", value: "Database username", type: "string", required: false, info: {text: 'Need empty value', link: ''}},
+        {key: "user", value: "Not used by the SQLite file-based driver", type: "string", required: false, info: {text: '', link: ''}},
         {
           key: "password",
-          value: "Database user's password",
+          value: "Not used by the SQLite file-based driver",
           type: "string",
           required: false,
-          info: {text: 'Need empty value', link: ''}
+          info: {text: '', link: ''}
         },
         {
           key: "server",
@@ -75,7 +130,7 @@ export default {
           required: true,
           info: {text: '', link: ''}
         },
-        {key: "port", value: "Database connection port", type: "integer", required: false, info: {text: 'Need empty value', link: ''}},
+        {key: "port", value: "Not used by the SQLite file-based driver", type: "integer", required: false, info: {text: '', link: ''}},
         {key: "driver", value: "Driver database", type: "string", required: true, info: {text: '', link: ''}},
         {
           key: "format",
@@ -86,14 +141,14 @@ export default {
         },
         {
           key: "archive",
-          value: "Archiving a backup file",
+          value: "Gzip SQL output to .sql.gz",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "remove_dump",
-          value: "Remove dump file after created (default true)",
+          value: "No intermediate dump is created by this command",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
@@ -105,8 +160,8 @@ export default {
           required: true,
           info: {text: '', link: ''},
           sub: [
-            {key: 'path', value: "Path to SQLite database", type: "string", required: true},
-            {key: 'source', value: "Full path to dump util", type: "string", required: false},
+            {key: 'path', value: "Existing SQLite database file path, accessible where sqlite3 runs", type: "string", required: true},
+            {key: 'source', value: "sqlite3 command or full path", type: "string", required: false},
           ],
         },
         {
@@ -141,24 +196,37 @@ export default {
       ],
       yamlConfig: [],
       restoreDatabase: [
-        {title: 'Use this command to restore database:', value: '$ sqlite3 my_db.sqlite < backup.sql'},
+        {
+          title: 'Restore SQL into a new database file',
+          value: '$ sqlite3 -bail /tmp/dumps/sqlite_restored.db < /tmp/dumps/dev_sqlite_native.sql'
+        },
+        {
+          title: 'Restore compressed SQL into a new database file',
+          value: '$ set -o pipefail && gzip -dc /tmp/dumps/dev_sqlite_native.sql.gz | sqlite3 -bail /tmp/dumps/sqlite_restored.db'
+        },
+        {
+          title: 'Check the restored database integrity',
+          value: '$ sqlite3 /tmp/dumps/sqlite_restored.db "PRAGMA integrity_check;"'
+        },
       ],
     }
   },
   computed: {
     configBase() {
       return {
-        title: "My DB SQLite",
-        name: "my_db",
+        title: "SQLite",
+        name: "sqlite_native",
         user: "",
         password: "",
         driver: this.driver,
         server: "srv-sqlite",
         format: "sql",
+        archive: false,
         storages: ["sftp", 'local'],
         remove_dump: true,
+        dir_remote: "/tmp/dumps",
         options: {
-          path: '/root/my_db.db'
+          path: "/tmp/dumper-test/sqlite/native.db",
         }
       }
     }
@@ -169,7 +237,7 @@ export default {
         title: 'Default',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
             }
           }
@@ -179,7 +247,7 @@ export default {
         title: 'archive',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               archive: true
             }
@@ -190,7 +258,7 @@ export default {
         title: 'docker',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               docker: {
                 enabled: true,
@@ -204,12 +272,12 @@ export default {
         title: 'shell',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               shell: {
                 enabled: true,
-                after: 'echo "run script before create dump',
-                before: 'echo "run script after create dump',
+                after: 'echo "run script after create dump"',
+                before: 'echo "run script before create dump"',
               }
             }
           }
@@ -219,7 +287,7 @@ export default {
         title: 'encrypt',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               encrypt: {
                 enabled: true,
@@ -234,7 +302,7 @@ export default {
         title: 'All',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               archive: true,
               docker: {
@@ -243,8 +311,8 @@ export default {
               },
               shell: {
                 enabled: true,
-                after: 'echo "run script before create dump',
-                before: 'echo "run script after create dump',
+                after: 'echo "run script after create dump"',
+                before: 'echo "run script before create dump"',
               },
               encrypt: {
                 enabled: true,
@@ -259,7 +327,7 @@ export default {
         title: 'disabled',
         value: {
           databases: {
-            psql_db: {
+            sqlite_db: {
               ...this.configBase,
               archive: false,
               docker: {

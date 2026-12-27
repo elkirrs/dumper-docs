@@ -11,7 +11,33 @@
         <Chip :items="utility"/>
         utility to backup {{ database }} database.
       </p>
-      <p>The first step is to install the utility to create a database dump for your env.</p>
+      <p>
+        Install redis-cli where it can reach the Redis server. The
+        --rdb - option requests an RDB snapshot of the whole Redis instance
+        and writes the binary snapshot to stdout; database.name does not
+        select a Redis logical database.
+      </p>
+      <p>
+        With archive: false the output is .rdb. With archive: true, gzip
+        compresses it to .rdb.gz. options.mode: save sends SAVE first, which
+        blocks Redis while it creates its server-side RDB, and then redis-cli
+        requests a separate RDB transfer. Omit mode or use sync to avoid the
+        extra blocking SAVE.
+      </p>
+      <p>
+        The generator authenticates with -a PASSWORD. Redis recommends using
+        REDISCLI_AUTH instead of a command-line password where possible;
+        generated commands may expose credentials in process listings.
+        The configured user field is not used, so ACL username authentication
+        is not supported by this generator. TLS options are not currently
+        exposed here.
+      </p>
+      <p>
+        For Docker, redis-cli runs in the container and stdout redirection and
+        gzip run on the SSH host. The Redis port and host must be reachable
+        from inside the container; the output directory must exist and be
+        writable on the host.
+      </p>
     </v-alert>
   </div>
 
@@ -23,28 +49,68 @@
 
   <div class="pb-5">
     <YamlViewer :configObject="yamlConfig"/>
-
   </div>
 
+  <div class="pb-5">
+    <BackupCommand title="Redis RDB backup command" :command="backupCommand">
+      <template #description>
+        <p>
+          Example for Redis at 127.0.0.1:6379 with a placeholder password.
+          It exports the whole instance, including all logical databases.
+          /tmp/dumps/dumper_redis.rdb matches the illustrative dump filename.
+        </p>
+      </template>
+      <template #notes>
+        <p>
+          Set archive: true to append | gzip and write
+          /tmp/dumps/dumper_redis.rdb.gz. No temporary server-side file is
+          created by this command.
+        </p>
+      </template>
+    </BackupCommand>
+  </div>
 
   <div class="pb-5">
     <RestoreDatabase :items="restoreDatabase"/>
+    <p>
+      RDB restore replaces the Redis instance's in-memory dataset when the
+      server loads the configured RDB file. Back up the target first, stop
+      Redis, place the file at the configured dir/dbfilename path, set the
+      correct owner and permissions, then restart Redis. For .rdb.gz, decompress
+      it before copying. Confirm the configured filename and directory first.
+    </p>
+    <p>
+      If append-only persistence is enabled, understand the server's AOF
+      loading behavior and follow the Redis recovery procedure for that setup;
+      do not assume replacing dump.rdb alone will take effect. Verify keys and
+      all logical databases after startup. See the official
+      <a href="https://redis.io/docs/latest/develop/tools/cli/#remote-backups-of-rdb-files">
+        redis-cli remote RDB backup guide
+      </a>
+      and
+      <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">
+        Redis persistence documentation
+      </a>.
+    </p>
   </div>
 
 </template>
 
 
 <script>
+import BackupCommand from "@/components/BackupCommand.vue";
 import RestoreDatabase from "@/components/RestoreDatabase.vue";
 
 export default {
-  components: {RestoreDatabase},
+  components: {BackupCommand, RestoreDatabase},
   data() {
     return {
       driver: "redis",
       database: "Redis",
       utility: ['redis-cli'],
       snackbar: false,
+      backupCommand: String.raw`redis-cli -h 127.0.0.1 -p 6379 -a change_me --rdb - \
+  > /tmp/dumps/dumper_redis.rdb`,
       configKeys: [
         {
           key: "title",
@@ -55,17 +121,17 @@ export default {
         },
         {
           key: "name",
-          value: "Database name (by default, the key name)",
+          value: "Human-readable backup name; does not select a Redis database",
           type: "string",
           required: true,
           info: {text: '', link: ''}
         },
-        {key: "user", value: "Database username", type: "string", required: true, info: {text: '', link: ''}},
+        {key: "user", value: "Not used by this generator; ACL username authentication is unsupported", type: "string", required: false, info: {text: '', link: ''}},
         {
           key: "password",
-          value: "Database user's password",
+          value: "Optional Redis password passed with redis-cli -a",
           type: "string",
-          required: true,
+          required: false,
           info: {text: '', link: ''}
         },
         {
@@ -86,14 +152,14 @@ export default {
         },
         {
           key: "archive",
-          value: "Archiving a backup file",
+          value: "Gzip the RDB output to .rdb.gz",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "remove_dump",
-          value: "Remove dump file after created (default true)",
+          value: "No intermediate dump is created by this command",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
@@ -112,7 +178,8 @@ export default {
           required: true,
           info: {text: '', link: ''},
           sub: [
-            {key: 'mode', value: "Type create dump", type: "string", required: true, info: {text: 'Mode list: "save", "sync"', link: ''}},
+            {key: 'host', value: "Redis hostname or IP; defaults to 127.0.0.1", type: "string", required: false},
+            {key: 'mode', value: "Optional mode: save sends blocking SAVE before the RDB transfer; omit or use sync to transfer without SAVE", type: "string", required: false, info: {text: 'Mode list: "save", "sync"', link: ''}},
             {key: 'source', value: "Full path to dump util", type: "string", required: false},
           ],
         },
@@ -142,11 +209,12 @@ export default {
       yamlConfig: [],
       restoreDatabase: [
         {
-          title: 'Use this command to restore database:',
-          value: '$ systemctl stop redis \\ \n'
-           + ' && cp /path/to/backup/dump.rdb /var/lib/redis/dump.rdb \\ \n'
-           + ' && chown redis:redis /var/lib/redis/dump.rdb \\ \n'
-           + ' && systemctl start redis'
+          title: 'Restore an uncompressed RDB file (adjust service, paths and owner)',
+          value: '$ sudo systemctl stop redis-server && sudo cp /tmp/dumps/dumper_redis.rdb /var/lib/redis/dump.rdb && sudo chown redis:redis /var/lib/redis/dump.rdb && sudo systemctl start redis-server'
+        },
+        {
+          title: 'Decompress and restore an RDB gzip file (adjust service, paths and owner)',
+          value: '$ set -o pipefail && sudo systemctl stop redis-server && gzip -dc /tmp/dumps/dumper_redis.rdb.gz | sudo tee /var/lib/redis/dump.rdb >/dev/null && sudo chown redis:redis /var/lib/redis/dump.rdb && sudo systemctl start redis-server'
         },
       ],
     }
@@ -154,19 +222,21 @@ export default {
   computed: {
     configBase() {
       return {
-        title: "My DB Redis",
-        name: "redis-db",
-        user: "myuser",
-        password: "mypassword",
+        title: "Redis",
+        name: "redis",
+        password: "change_me",
         port: 6379,
         driver: this.driver,
         server: "srv-redis",
         format: "rdb",
         storages: ["sftp", 'local'],
         remove_dump: true,
+        dir_remote: "/tmp/dumps",
+        archive: false,
         options: {
-          mode: 'sync'
-        }
+          host: "127.0.0.1",
+          mode: "sync",
+        },
       }
     }
   },
@@ -176,7 +246,7 @@ export default {
         title: 'Default',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
             }
           }
@@ -186,11 +256,11 @@ export default {
         title: 'options',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               options: {
-                auth_source: 'admin',
-                ssl: true
+                ...this.configBase.options,
+                mode: "save",
               }
             }
           }
@@ -200,7 +270,7 @@ export default {
         title: 'archive',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               archive: true
             }
@@ -211,11 +281,11 @@ export default {
         title: 'docker',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               docker: {
                 enabled: true,
-                command: "docker compose --file /var/www/docker-compose.yaml exec -T mysql"
+                command: "docker compose --file /var/www/docker-compose.yaml exec -T redis"
               }
             }
           }
@@ -225,12 +295,12 @@ export default {
         title: 'shell',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               shell: {
                 enabled: true,
-                after: 'echo "run script before create dump',
-                before: 'echo "run script after create dump',
+                after: 'echo "run script after create dump"',
+                before: 'echo "run script before create dump"',
               }
             }
           }
@@ -240,7 +310,7 @@ export default {
         title: 'encrypt',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               encrypt: {
                 enabled: true,
@@ -255,21 +325,21 @@ export default {
         title: 'All',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               archive: true,
               options: {
-                auth_source: 'admin',
-                ssl: true
+                ...this.configBase.options,
+                mode: "save",
               },
               docker: {
                 enabled: true,
-                command: "docker compose --file /var/www/docker-compose.yaml exec -T mysql"
+                command: "docker compose --file /var/www/docker-compose.yaml exec -T redis"
               },
               shell: {
                 enabled: true,
-                after: 'echo "run script before create dump',
-                before: 'echo "run script after create dump',
+                after: 'echo "run script after create dump"',
+                before: 'echo "run script before create dump"',
               },
               encrypt: {
                 enabled: true,
@@ -284,7 +354,7 @@ export default {
         title: 'disabled',
         value: {
           databases: {
-            mongo_db: {
+            redis_db: {
               ...this.configBase,
               archive: false,
               docker: {
