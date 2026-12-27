@@ -12,6 +12,11 @@
         <code>.tar.gz</code>.
       </p>
       <p>
+        The output is always archived, regardless of the archive flag. By
+        default, BACKUP covers the full cluster; set backup_full_cluster to
+        false to back up the named database or its inc_tables list.
+      </p>
+      <p>
         Install the CockroachDB CLI and <code>tar</code> where their respective
         commands run. The SQL user needs the privileges required by CockroachDB
         for the selected backup.
@@ -69,13 +74,38 @@
   </div>
 
   <div class="pb-5">
+    <BackupCommand :command="backupCommand">
+      <template #description>
+        <p>
+          This native, single-node example matches the default configuration
+          below: SQL connects to 127.0.0.1:26257 as root in insecure test mode.
+          The full-cluster backup uses a point in time 10 seconds in the past.
+          The collection name is an example generated from the dump filename
+          template; use a unique name for each run.
+        </p>
+      </template>
+      <template #notes>
+        <p>
+          nodelocal://1 is relative to node 1's external I/O directory,
+          /var/lib/cockroach/extern. The archive is written to
+          /tmp/dumper-backups/srv-cockroach_app.tar.gz. Both directories must
+          already exist with the required permissions. With remove_dump enabled,
+          the collection is removed only after successful archiving; the archive
+          remains for subsequent processing.
+        </p>
+      </template>
+    </BackupCommand>
+  </div>
+
+  <div class="pb-5">
     <RestoreDatabase :items="restoreDatabase" />
     <p>
       Extract the archive into the target node's external I/O directory,
-      retaining the collection directory. For a full-cluster backup, use the
-      corresponding full-cluster restore procedure instead. Restore into an
-      appropriate test cluster first and consult the CockroachDB documentation
-      for version compatibility, licensing, privileges, and name conflicts.
+      retaining the collection directory. Use the full-cluster restore command
+      for the default backup, or the database command for a database-scoped
+      backup. Restore into an appropriate test cluster first and consult the
+      CockroachDB documentation for version compatibility, licensing,
+      privileges, and name conflicts.
     </p>
     <p>
       <a href="https://www.cockroachlabs.com/docs/stable/restore"
@@ -86,10 +116,11 @@
 </template>
 
 <script>
+import BackupCommand from "@/components/BackupCommand.vue";
 import RestoreDatabase from "@/components/RestoreDatabase.vue";
 
 export default {
-  components: { RestoreDatabase },
+  components: { BackupCommand, RestoreDatabase },
   data() {
     const configBase = {
       name: "app",
@@ -115,12 +146,22 @@ export default {
       driver: "cockroachdb",
       database: "CockroachDB",
       utility: ["cockroach"],
+      backupCommand: String.raw`cockroach sql \
+  --execute="BACKUP INTO 'nodelocal://1/srv-cockroach_app' AS OF SYSTEM TIME '-10s'" \
+  --user="root" --host="127.0.0.1" --port="26257" --insecure >/dev/null && \
+tar -czf /tmp/dumper-backups/srv-cockroach_app.tar.gz \
+  -C /var/lib/cockroach/extern srv-cockroach_app && \
+rm -rf /var/lib/cockroach/extern/srv-cockroach_app`,
       restoreDatabase: [
+        {
+          title: "Restore the default full-cluster backup into a new cluster",
+          value: "RESTORE FROM LATEST IN 'nodelocal://1/srv-cockroach_app';",
+        },
         {
           title:
             "Use this command to restore a database backup after extracting the collection",
           value:
-            "RESTORE DATABASE app FROM LATEST IN 'nodelocal://1/collection'",
+            "RESTORE DATABASE app FROM LATEST IN 'nodelocal://1/collection';",
         },
       ],
       configKeys: [
@@ -229,14 +270,14 @@ export default {
             {
               key: "backup_full_cluster",
               value:
-                "Back up the full cluster when true; default true. A configuration value of false is currently overwritten by default initialization",
+                "Back up the full cluster when true or omitted; false selects the named database or inc_tables",
               type: "boolean",
               required: false,
             },
             {
               key: "inc_tables",
               value:
-                "Table names for database-scoped backups; ignored in full-cluster mode, which current configuration defaults always select",
+                "Table names within the named database; used only when backup_full_cluster is false. Omitted means the entire database",
               type: "array",
               required: false,
             },

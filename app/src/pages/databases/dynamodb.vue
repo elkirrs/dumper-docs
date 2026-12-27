@@ -12,6 +12,39 @@
         utility to backup {{ database }} database.
       </p>
       <p>The first step is to install the utility to create a database dump for your env.</p>
+      <p>
+        The driver runs aws dynamodb scan for one table and saves its response
+        as .json, or .json.gz when archive is enabled. Configure AWS CLI output
+        as JSON (for example AWS_DEFAULT_OUTPUT=json); the driver does not pass
+        --output. Keep automatic pagination enabled to export the entire table.
+      </p>
+      <p>
+        This is an item export, not a native DynamoDB backup. It does not include
+        table definitions, indexes, or other table settings. Scan uses eventually
+        consistent reads and does not provide snapshot isolation; concurrent
+        writes may make the export inconsistent.
+      </p>
+    </v-alert>
+  </div>
+
+  <div class="pb-5">
+    <v-alert variant="text" type="warning" density="compact">
+      <p>
+        For AWS, configure credentials or an IAM role where the CLI runs, with
+        dynamodb:Scan permission on the table. With Docker, the container must
+        include AWS CLI and its configuration. Output redirection and gzip run
+        on the SSH host, which needs write access to dir_remote.
+      </p>
+      <p>
+        The examples use DynamoDB Local. For AWS, use source: aws, omit endpoint,
+        and configure the appropriate region and optional profile. Do not use
+        the examples' local credentials with AWS.
+      </p>
+      <p>
+        The compressed command uses a pipeline without enabling pipefail.
+        A gzip exit status alone does not prove that scan succeeded. Check
+        command errors and validate the export before using it for restoration.
+      </p>
     </v-alert>
   </div>
 
@@ -28,22 +61,66 @@
 
 
   <div class="pb-5">
+    <BackupCommand :command="backupCommand">
+      <template #description>
+        <p>
+          This example matches the DynamoDB Local configuration below. It runs
+          on the SSH server and exports filler_data_1 from 127.0.0.1:8000.
+          The local credentials are placeholders, not AWS credentials.
+          The filename is an example generated from the dump template.
+        </p>
+      </template>
+      <template #notes>
+        <p>
+          Ensure /tmp/dumps exists and is writable. With archive enabled, the
+          driver replaces the final redirection with
+          | gzip &gt; /tmp/dumps/dev_filler_data_1_2026.12.20_22-11-34.json.gz.
+          No table data is deleted by this backup command.
+        </p>
+      </template>
+    </BackupCommand>
+  </div>
+
+  <div class="pb-5">
     <RestoreDatabase :items="restoreDatabase"/>
+    <p>
+      Decompress .json.gz first and create the target table with the correct
+      key schema and settings. Convert Items from the scan response to
+      {"filler_data_1": [{"PutRequest": {"Item": ...}}]} before running
+      batch-write-item. Split requests into at most 25 operations and 16 MB,
+      and retry UnprocessedItems with exponential backoff. Existing items with
+      the same keys are overwritten. Configure the restore CLI with the same
+      local credentials and JSON output as the backup example.
+    </p>
+    <p>
+      restore-table-from-backup cannot restore this JSON export; it requires
+      an AWS-managed backup ARN. See the
+      <a href="https://docs.aws.amazon.com/cli/latest/reference/dynamodb/batch-write-item.html">
+        AWS batch-write-item documentation
+      </a>.
+    </p>
   </div>
 
 </template>
 
 
 <script>
+import BackupCommand from "@/components/BackupCommand.vue";
 import RestoreDatabase from "@/components/RestoreDatabase.vue";
 
 export default {
-  components: {RestoreDatabase},
+  components: {BackupCommand, RestoreDatabase},
   data() {
     return {
       driver: "dynamodb",
       database: "Amazon DynamoDB",
       utility: ['aws'],
+      backupCommand: String.raw`env AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local \
+  AWS_EC2_METADATA_DISABLED=true AWS_CONFIG_FILE=/dev/null \
+  AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_OUTPUT=json aws dynamodb scan \
+  --table-name filler_data_1 --region us-east-1 \
+  --endpoint-url http://127.0.0.1:8000 \
+  > /tmp/dumps/dev_filler_data_1_2026.12.20_22-11-34.json`,
       snackbar: false,
       configKeys: [
         {
@@ -77,14 +154,14 @@ export default {
         },
         {
           key: "archive",
-          value: "Archiving a backup file",
+          value: "Compress the scan response with gzip; output is .json.gz",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "remove_dump",
-          value: "Remove dump file after created (default true)",
+          value: "Remove the remote export after processing; inherits global settings",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
@@ -118,7 +195,7 @@ export default {
           required: false,
           info: {text: '', link: ''},
           sub: [
-            {key: 'source', value: "Full path to dump util", type: "string", required: false},
+            {key: 'source', value: "AWS CLI command; defaults to aws", type: "string", required: false},
             {key: 'region', value: "AWS region", type: "string", required: false},
             {key: 'profile', value: "AWS profile name", type: "string", required: false},
             {key: 'endpoint', value: "Custom endpoint (for local DynamoDB)", type: "string", required: false},
@@ -138,17 +215,10 @@ export default {
       yamlConfig: [],
       restoreDatabase: [
         {
-          title: 'Use this command to restore database (need prepare dump file for right format).' +
-            ' You can use run scrypt after dump for prepare file dump to right format',
+          title: 'Write one prepared batch to the existing DynamoDB Local table',
           value: '$ aws dynamodb batch-write-item' +
-            '  --request-items file:///root/dump/dynamo_Users_2026_01_02.json' +
-            '  --endpoint-url http://localhost:8000'
-        },
-        {
-          title: "Use this command to restore database (cloud)",
-          value: "$ aws dynamodb restore-table-from-backup" +
-            "  --target-table-name UsersRestored" +
-            "  --backup-arn arn:aws:dynamodb:REGION:ACCOUNT_ID:table/Users/backup/xxxxxxxxxx"
+            '  --request-items file:///tmp/dumps/prepared-batch.json' +
+            '  --region us-east-1 --endpoint-url http://127.0.0.1:8000'
         }
       ],
     }
@@ -156,11 +226,17 @@ export default {
   computed: {
     configBase() {
       return {
-        title: "My Neo4j DB",
-        name: "neo4j",
+        title: "DynamoDB Local",
+        name: "filler_data_1",
         driver: this.driver,
-        server: "srv-neo4j",
-        format: "dump",
+        server: "srv-dynamo",
+        format: "json",
+        dir_remote: "/tmp/dumps",
+        options: {
+          source: "env AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_EC2_METADATA_DISABLED=true AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_OUTPUT=json aws",
+          region: "us-east-1",
+          endpoint: "http://127.0.0.1:8000",
+        },
         storages: ["sftp", 'local'],
         remove_dump: true,
       }
@@ -172,7 +248,7 @@ export default {
         title: 'Default',
         value: {
           databases: {
-            neo4j_db: {
+            dynamodb_db: {
               ...this.configBase,
             }
           }
@@ -182,7 +258,7 @@ export default {
         title: 'archive',
         value: {
           databases: {
-            neo4j_db: {
+            dynamodb_db: {
               ...this.configBase,
               archive: true
             }
@@ -193,11 +269,11 @@ export default {
         title: 'docker',
         value: {
           databases: {
-            neo4j_db: {
+            dynamodb_db: {
               ...this.configBase,
               docker: {
                 enabled: true,
-                command: "docker compose --file /var/www/docker-compose.yaml exec -T neo4j"
+                command: "docker compose --file /var/www/docker-compose.yaml exec -T dynamodb"
               }
             }
           }
@@ -207,12 +283,12 @@ export default {
         title: 'shell',
         value: {
           databases: {
-            neo4j_db: {
+            dynamodb_db: {
               ...this.configBase,
               shell: {
                 enabled: true,
-                after: 'sudo systemctl start neo4j',
-                before: 'sudo systemctl stop neo4j',
+                after: 'echo "DynamoDB export completed"',
+                before: 'echo "Starting DynamoDB export"',
               }
             }
           }
@@ -222,7 +298,7 @@ export default {
         title: 'encrypt',
         value: {
           databases: {
-            neo4j_db: {
+            dynamodb_db: {
               ...this.configBase,
               encrypt: {
                 enabled: true,
@@ -238,7 +314,7 @@ export default {
         value:
           {
             databases: {
-              neo4j_db: {
+              dynamodb_db: {
                 ...
                   this.configBase,
                 archive:
@@ -247,15 +323,15 @@ export default {
                   {
                     enabled: true,
                     command:
-                      "docker compose --file /var/www/docker-compose.yaml exec -T neo4j"
+                      "docker compose --file /var/www/docker-compose.yaml exec -T dynamodb"
                   }
                 ,
                 shell: {
                   enabled: true,
                   after:
-                    'sudo systemctl start neo4j',
+                    'echo "DynamoDB export completed"',
                   before:
-                    'sudo systemctl stop neo4j',
+                    'echo "Starting DynamoDB export"',
                 }
                 ,
                 encrypt: {
@@ -275,7 +351,7 @@ export default {
         value:
           {
             databases: {
-              neo4j_db: {
+              dynamodb_db: {
                 ...
                   this.configBase,
                 archive:

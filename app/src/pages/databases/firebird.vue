@@ -12,13 +12,40 @@
           utility to backup {{ database }} database.
         </p>
         <p>The first step is to install the utility to create a database dump for your env.</p>
+        <p>
+          The driver creates a logical .fbk backup using gbak -b. With archive
+          enabled, tar compresses it to .tar.gz; remove_dump then removes the
+          intermediate .fbk only after successful archiving. The original
+          database is not deleted.
+        </p>
       </v-alert>
     </div>
   
     <div class="pb-5">
       <v-alert variant="text" type="warning" density="compact">
         <p>
-          If you are using docker, you must have a backup path similar to the path to the server.</p>
+          The default connection is localhost/port:options.path. The path must
+          identify a database accessible to the Firebird server. Install gbak
+          where it runs and use a compatible Firebird version and a database
+          account with backup permissions.
+        </p>
+        <p>
+          With Docker, gbak runs inside the container; tar and intermediate-file
+          cleanup run on the SSH host. Mount dir_remote at the same path inside
+          the container so both can access the .fbk. The container user needs
+          write access, and the SSH user needs read and write access.
+        </p>
+        <p>
+          Credentials below are test placeholders. The current driver places
+          the password in the command line. Do not reuse these values for
+          production or expose commands containing real credentials.
+        </p>
+        <p>
+          fast_and_stable selects the service manager, but the current generator
+          places the backup filename before the source database path in that
+          branch. Keep it disabled until the generated command is verified for
+          your installation.
+        </p>
       </v-alert>
     </div>
   
@@ -35,22 +62,60 @@
   
   
     <div class="pb-5">
+      <BackupCommand :command="backupCommand">
+        <template #description>
+          <p>
+            This native example connects to Firebird on localhost:3050 and
+            backs up /var/lib/firebird/data/dumper.fdb. The filename is an
+            example generated from the dump template. The password change_me
+            is a test placeholder; fast_and_stable and archive are disabled.
+          </p>
+        </template>
+        <template #notes>
+          <p>
+            Ensure /tmp/dumps exists and is writable by the gbak user. The
+            result is /tmp/dumps/dev_firebird_native.fbk. With archive enabled,
+            the driver adds tar -czf /tmp/dumps/dev_firebird_native.tar.gz -C
+            /tmp/dumps dev_firebird_native.fbk, then removes the .fbk if
+            remove_dump is enabled.
+          </p>
+        </template>
+      </BackupCommand>
+    </div>
+
+    <div class="pb-5">
       <RestoreDatabase :items="restoreDatabase"/>
+      <p>
+        Extract .tar.gz first to obtain the .fbk. The example uses gbak -c to
+        create a new database, not overwrite an existing one. Use a new target
+        path, compatible Firebird version, and appropriate credentials and
+        filesystem permissions. Restore and verify a backup in an isolated
+        environment before relying on it.
+      </p>
+      <p>
+        See the
+        <a href="https://firebirdsql.org/file/documentation/html/en/firebirddocs/gbak/firebird-gbak.html">
+          Firebird gbak documentation
+        </a>.
+      </p>
     </div>
   
   </template>
   
   
   <script>
+  import BackupCommand from "@/components/BackupCommand.vue";
   import RestoreDatabase from "@/components/RestoreDatabase.vue";
   
   export default {
-    components: {RestoreDatabase},
+    components: {BackupCommand, RestoreDatabase},
     data() {
       return {
         driver: "firebird",
-        database: "Fireberd",
+        database: "Firebird",
         utility: ['gbak'],
+        backupCommand: String.raw`gbak -b localhost/3050:/var/lib/firebird/data/dumper.fdb \
+  /tmp/dumps/dev_firebird_native.fbk -user SYSDBA -password change_me`,
         snackbar: false,
         configKeys: [
           {
@@ -62,7 +127,7 @@
           },
           {
             key: "name",
-            value: "Database name",
+            value: "Logical backup name used in the dump filename; the database path is options.path",
             type: "string",
             required: true,
             info: {text: '', link: ''}
@@ -96,8 +161,29 @@
             info: {text: 'Default port 3050', link: ''}
           },
           {
+            key: "user",
+            value: "Firebird account used by gbak",
+            type: "string",
+            required: false,
+            info: {text: '', link: ''}
+          },
+          {
+            key: "password",
+            value: "Password passed to gbak -password",
+            type: "string",
+            required: false,
+            info: {text: '', link: ''}
+          },
+          {
+            key: "archive",
+            value: "Compress the .fbk to .tar.gz",
+            type: "boolean",
+            required: false,
+            info: {text: 'Inherits global settings', link: ''}
+          },
+          {
             key: "remove_dump",
-            value: "Remove dump file after created (default true)",
+            value: "Remove the intermediate .fbk after archiving and the remote output after processing; inherits global settings",
             type: "boolean",
             required: false,
             info: {text: '', link: ''}
@@ -132,9 +218,10 @@
             info: {text: '', link: ''},
             sub: [
               {key: 'source', value: "Full path to dump util", type: "string", required: false},
-              {key: 'skip_issue', value: "The backup won't fall due to minor errors.", type: "boolean", required: false},
-              {key: 'fast_and_stable', value: "Faster and more stable", type: "boolean", required: false},
-              {key: 'skip_garbage', value: "Does not pull garbage from transactions", type: "boolean", required: false},
+              {key: 'path', value: "Database file path on the Firebird server", type: "string", required: true},
+              {key: 'skip_issue', value: "Pass -ignore to ignore bad checksums; this does not guarantee a valid backup", type: "boolean", required: false},
+              {key: 'fast_and_stable', value: "Use -se service_mgr; current command ordering must be verified before enabling", type: "boolean", required: false},
+              {key: 'skip_garbage', value: "Pass -g to inhibit garbage collection during backup", type: "boolean", required: false},
             ],
           },
           {
@@ -152,7 +239,7 @@
         restoreDatabase: [
           {
             title: 'Use this command to restore database:',
-            value: '$ gbak -c -v /backups/firebird_db.fbk /tmp/test_restore.fdb -user SYSDBA -password password'
+            value: '$ gbak -c -v /tmp/dumps/dev_firebird_native.fbk localhost/3050:/var/lib/firebird/data/dumper_restored.fdb -user SYSDBA -password change_me'
           },
         
         ],
@@ -162,15 +249,20 @@
       configBase() {
         return {
           title: "Firebird",
-          name: "firebird",
+          name: "firebird_native",
           user: "SYSDBA",
-          password: "password",
+          password: "change_me",
+          port: 3050,
           driver: this.driver,
           server: "srv-firebird",
           format: "fbk",
+          archive: false,
           storages: ["sftp", 'local', 's3'],
           remove_dump: true,
-          dir_remote: "/backups",
+          dir_remote: "/tmp/dumps",
+          options: {
+            path: "/var/lib/firebird/data/dumper.fdb",
+          },
         }
       }
     },
@@ -204,9 +296,9 @@
               firebird_db: {
                 ...this.configBase,
                 options: {
-                  path: "/var/lib/firebird/3.0/data/test100mb.fdb",
+                  ...this.configBase.options,
                   skip_issue: true,
-                  fast_and_stable: true,
+                  fast_and_stable: false,
                   skip_garbage: true,
                 }
               }
@@ -221,7 +313,7 @@
                 ...this.configBase,
                 docker: {
                   enabled: true,
-                  command: 'docker exec db2 bash -c "{%cmd%}"'
+                  command: "docker compose --file /var/www/docker-compose.yaml exec -T firebird"
                 }
               }
             }
