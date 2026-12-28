@@ -53,6 +53,16 @@
   border-color: #c9d4e0;
 }
 
+.docs-github-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.docs-github-stars .v-icon {
+  color: #b7791f;
+}
+
 .docs-navigation {
   border-right: 1px solid #e6ebf2 !important;
   background: #fff !important;
@@ -228,8 +238,8 @@
     padding: 8px;
   }
 
-  .docs-github span,
-  .docs-github .v-icon:last-child {
+  .docs-github > span,
+  .docs-github > .v-icon:last-child {
     display: none;
   }
 

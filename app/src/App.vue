@@ -17,10 +17,14 @@
         href="https://github.com/elkirrs/dumper"
         class="docs-github"
         rel="noopener"
-        aria-label="Dumper on GitHub"
+        :aria-label="stars === null ? 'Dumper on GitHub' : `Dumper on GitHub, ${stars.toLocaleString('en-US')} stars`"
       >
         <v-icon size="20" aria-hidden="true">mdi-github</v-icon>
         <span>GitHub</span>
+        <strong v-if="stars !== null" class="docs-github-stars">
+          <v-icon size="16" aria-hidden="true">mdi-star</v-icon>
+          {{ compactStarsFormatter.format(stars) }}
+        </strong>
         <v-icon size="15" aria-hidden="true">mdi-arrow-top-right</v-icon>
       </a>
     </v-app-bar>
@@ -129,6 +133,11 @@ const open = ref([])
 const route = useRoute()
 
 const version = ref(null)
+const stars = ref(null)
+const compactStarsFormatter = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
 
 const {smAndDown} = useDisplay()
 const isMobile = smAndDown
@@ -194,7 +203,22 @@ watch(
   },
   {immediate: true}
 )
+async function loadStars() {
+  try {
+    const response = await fetch('https://api.github.com/repos/elkirrs/dumper')
+    if (!response.ok) throw new Error(`GitHub returned ${response.status}`)
+    const data = await response.json()
+    if (!Number.isSafeInteger(data.stargazers_count) || data.stargazers_count < 0) {
+      throw new Error('GitHub response did not contain a valid star count')
+    }
+    stars.value = data.stargazers_count
+  } catch (e) {
+    console.error('Error loading GitHub stars:', e)
+  }
+}
+
 onMounted(async () => {
+  loadStars()
   try {
     const response = await fetch(
       'https://api.github.com/repos/elkirrs/dumper/releases/latest'
