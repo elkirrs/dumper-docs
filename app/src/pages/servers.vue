@@ -6,7 +6,36 @@
 
   <div class="pb-5">
     <v-alert border="start" variant="text" density="compact">
-      Configuration servers
+      <p>
+        Define SSH servers under <code>servers</code> and reference a server's
+        configuration key from a database's <code>server</code> field. The SSH
+        user must have the permissions needed by the selected backup commands.
+        Use distinct server titles for interactive selection.
+      </p>
+      <p>
+        The server port falls back to <code>settings.server_port</code>;
+        specify one of them. A server's <code>private_key</code>,
+        <code>password</code>, and <code>passphrase</code> can fall back to
+        their corresponding <code>settings.ssh</code> values. If a private
+        key and password are both available, the SSH client uses the key.
+        Provide at least one authentication method, set the desired method
+        explicitly, and avoid an unintended global private key when using a
+        server password.
+      </p>
+      <p>
+        In the current interactive backup path, a password configured only in
+        <code>settings.ssh.password</code> is not passed to the final backup
+        connection. Set <code>password</code> on the server when using
+        password authentication in interactive mode.
+      </p>
+    </v-alert>
+  </div>
+
+  <div class="pb-5">
+    <v-alert variant="text" type="warning" density="compact">
+      The current SSH client does not verify the server's host key. Protect
+      the connection environment accordingly. SSH private key paths refer to
+      the machine running Dumper, not to the remote server.
     </v-alert>
   </div>
 
@@ -33,14 +62,14 @@ export default {
       configKeys: [
         {
           key: "title",
-          value: "Human-readable database name",
+          value: "Human-readable server name for selection; use a distinct title for each server",
           type: "string",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "name",
-          value: "Server name",
+          value: "Server name used in backup file templates; defaults to host",
           type: "string",
           required: false,
           info: {text: '', link: ''}
@@ -54,9 +83,9 @@ export default {
         },
         {
           key: "port",
-          value: "Connection port",
+          value: "SSH port; falls back to settings.server_port",
           type: "integer",
-          required: true,
+          required: false,
           info: {text: '', link: ''}
         },
         {
@@ -68,31 +97,38 @@ export default {
         },
         {
           key: "password",
-          value: "Password for auth connection server",
+          value: "SSH login password; use the server field for interactive password authentication",
           type: "string",
           required: false,
-          info: {text: 'if not set key', link: ''}
+          info: {text: 'A configured private key takes precedence', link: ''}
         },
         {
-          key: "key",
-          value: "Key for auth connection server",
+          key: "private_key",
+          value: "Path to a private SSH key on the machine running Dumper",
           type: "string",
           required: false,
-          info: {text: 'If not set password. Required if not set global', link: ''}
+          info: {text: 'Falls back to settings.ssh.private_key', link: ''}
+        },
+        {
+          key: "passphrase",
+          value: "Passphrase for an encrypted private key; falls back to settings.ssh.passphrase",
+          type: "string",
+          required: false,
+          info: {text: 'settings.ssh.is_passphrase enables a prompt when no passphrase is set', link: ''}
         },
         {
           key: "conf_path",
-          value: "Path to remote config",
+          value: "Path to a remote YAML configuration loaded during interactive server selection",
           type: "string",
           required: false,
-          info: {text: '', link: ''}
+          info: {text: 'Use a path without spaces or shell metacharacters', link: ''}
         },
         {
           key: "shell",
-          value: "Run shell scrypt in server",
+          value: "Shell commands run on the SSH server before and after the backup step",
           type: "object",
           required: false,
-          info: {text: 'This script will work if database script not set', link: '#/shell'}
+          info: {text: 'Database settings can override server settings', link: '#/shell'}
         },
       ],
       yamlConfig: [],
@@ -117,11 +153,14 @@ export default {
           servers: {
             server_one: {
               ...this.configBase,
-              key: '/root/.ssh/id_rsa.pub'
+              private_key: '/path/to/private_key'
             },
             server_two: {
               ...this.configBase,
-              password: '123456'
+              title: "Server #2",
+              name: "server_two",
+              host: "10.234.23.46",
+              password: 'CHANGE_ME'
             }
           }
         }
@@ -132,7 +171,7 @@ export default {
           servers: {
             server_one: {
               ...this.configBase,
-              key: '/root/.ssh/id_rsa.pub',
+              private_key: '/path/to/private_key',
               conf_path: '/root/conf/rem.yaml',
             }
           }
@@ -144,11 +183,11 @@ export default {
           servers: {
             server_one: {
               ...this.configBase,
-              key: '/root/.ssh/id_rsa.pub',
+              private_key: '/path/to/private_key',
               shell: {
                 enabled: true,
-                after: 'echo "run script before create dump',
-                before: 'echo "run script after created dump',
+                before: 'echo "Starting backup"',
+                after: 'echo "Backup step completed"',
               }
             }
           }
@@ -160,7 +199,7 @@ export default {
           servers: {
             server_one: {
               ...this.configBase,
-              key: '/root/.ssh/id_rsa.pub',
+              private_key: '/path/to/private_key',
               shell: {
                 enabled: false,
               }

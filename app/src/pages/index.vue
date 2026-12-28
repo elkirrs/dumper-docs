@@ -24,7 +24,7 @@
   <div class="pb-5">
     <h2>Installation</h2>
 
-    <span>You can install Dumper using the installation script or download archive: </span>
+    <span>You can install Dumper using the installation script or download an archive: </span>
     <span>
         <a :href="version
           ? 'https://github.com/elkirrs/dumper/releases/tag/' + encodeURIComponent(version)
@@ -37,9 +37,11 @@
     >
       $ curl -sSL https://elkirrs.github.io/dumper/install.sh | sh
     </v-alert>
+    <p>The installation script places the executable and config.yaml in the current directory.</p>
   </div>
 
   <div class="pb-5">
+    <p>Configure your servers, databases, and storage before running Dumper.</p>
     <RestoreDatabase :items="launch" title="Quick start"/>
   </div>
 
@@ -61,7 +63,6 @@ export default {
     return {
       baseUrl: import.meta.env.BASE_URL,
       version: "",
-      loading: false,
       launch: [
         {
           title: 'Dumper start with a choice of database from config file (Manual select database)',
@@ -69,15 +70,15 @@ export default {
         },
         {
           title: 'Dumper start with a choice database from flag --db',
-          value: '$ ./dumper --db my_db1, my_db2'
+          value: '$ ./dumper --db my_db1,my_db2'
         },
         {
           title: 'Dumper start with a choice all database from flag --all',
           value: '$ ./dumper --all'
         },
         {
-          title: 'Dumper start with a choice databases with crontab',
-          value: '0 3 * * * root /usr/local/bin/dumper --config /opt/dumper/config.yaml --all'
+          title: 'Back up all databases using a user crontab (replace the paths with your own):',
+          value: '0 3 * * * /opt/dumper/dumper --config /opt/dumper/config.yaml --all'
         },
       ],
 
@@ -90,7 +91,7 @@ export default {
         {
           key: '--db',
           value: 'Database list for dump',
-          info: {text: 'Example: --db my_db1, my_db2', link: ''},
+          info: {text: 'Example: --db my_db1,my_db2 (configuration database keys, separated by commas without spaces)', link: ''},
         },
         {
           key: '--all',
@@ -104,33 +105,38 @@ export default {
         },
         {
           key: '--crypt',
-          value: 'Crypt config file or database',
+          value: 'Encrypt or decrypt a configuration file or backup',
           info: {text: 'Example: --crypt config, Type: "config", "backup"', link: ''},
         },
         {
           key: '--input',
-          value: 'Path to encrypt file',
+          value: 'Input file for encryption, decryption, or configuration recovery',
           info: {text: 'Example: --input /var/www/dumps/dump.sql.gz.enc', link: ''},
         },
         {
           key: '--mode',
-          value: 'Mode crypt',
-          info: {text: 'Example: --mode decrypt, Type: "encrypt", "decrypt", "recovery"', link: ''},
+          value: 'Crypt operation',
+          info: {text: 'Modes: "encrypt", "decrypt", or "recovery" (config only)', link: ''},
         },
         {
           key: '--password',
-          value: 'Password for crypt (optional)',
-          info: {text: 'Example: --password 123456', link: ''},
+          value: 'Password for encryption or decryption (optional)',
+          info: {text: 'If omitted, Dumper prompts for the password. Command-line passwords may be visible in shell history and process listings.', link: ''},
         },
         {
-          key: '--recovery',
-          value: 'Recovery token for recovery',
-          info: {text: 'Example: --recovery 4j3k4lc7na09s...', link: ''},
+          key: '--token',
+          value: 'Recovery token for configuration recovery',
+          info: {text: 'Example: --token YOUR_RECOVERY_TOKEN', link: ''},
         },
         {
           key: '--scope',
           value: 'The method of encrypting the config file',
-          info: {text: 'Example: --scope device, Types: "app", "device"', link: ''},
+          info: {text: 'Example: --scope device; values: "app", "device", "both" (default)', link: ''},
+        },
+        {
+          key: '--version',
+          value: 'Print version information',
+          info: {text: 'Example: --version', link: ''},
         },
       ],
 
@@ -159,21 +165,6 @@ export default {
       this.version = data.tag_name
     } catch (e) {
       console.error('Error loading version:', e)
-    } finally {
-      this.loading = false
-    }
-
-    try {
-      this.loadingStarts = false
-      const response = await fetch(
-        'https://api.github.com/repos/elkirrs/dumper'
-      )
-      const data = await response.json()
-      this.stars = data.stargazers_count
-    } catch (e) {
-      console.error('Error loading stars:', e)
-    } finally {
-      this.loadingStarts = false
     }
   }
 }

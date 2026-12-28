@@ -6,9 +6,25 @@
 
   <div class="pb-5">
     <v-alert border="start" variant="text" density="compact">
-      Set global config for each database.
-      If global settings are not needed for one of the databases, you need to disable them in this database
-      or not set them in global settings.
+      <p>
+        Configure global defaults under <code>settings</code>. Databases and
+        servers can override supported settings. Object settings such as
+        Docker, encryption and Shell have their own inheritance rules; see
+        their linked pages.
+      </p>
+      <p>
+        <code>dir_dump</code> is the local directory searched for older
+        backups; it does not configure where a local storage saves new files.
+        Set the local storage's <code>dir</code> separately. Configure any
+        storage names in the top-level <code>storages</code> section.
+      </p>
+      <p>
+        Global SSH credentials can be overridden on a server. The current
+        interactive backup path does not pass a password configured only in
+        <code>settings.ssh.password</code> to the final backup connection;
+        specify the server's <code>password</code> for interactive password
+        authentication.
+      </p>
     </v-alert>
   </div>
 
@@ -41,11 +57,18 @@ export default {
           info: {text: '', link: ''}
         },
         {
+          key: "server_port",
+          value: "Default SSH server port; specify this or a port on each server",
+          type: "integer",
+          required: false,
+          info: {text: '', link: '#/servers'}
+        },
+        {
           key: "driver",
           value: "Default database driver",
           type: "string",
           required: false,
-          info: {text: 'Type: "aes"', link: ''}
+          info: {text: '', link: ''}
         },
         {
           key: "ssh",
@@ -56,7 +79,7 @@ export default {
           sub: [
             {
               key: "private_key",
-              value: "The path to the private SSH key",
+              value: "Path to a private SSH key on the machine running Dumper",
               type: "string",
               required: false,
               info: {text: '', link: ''},
@@ -70,10 +93,17 @@ export default {
             },
             {
               key: "is_passphrase",
-              value: "Whether to use passphrase from the config",
+              value: "Prompt for the private-key passphrase when none is configured",
               type: "boolean",
               required: false,
-              info: {text: '', link: ''},
+              info: {text: 'Default: false', link: ''},
+            },
+            {
+              key: "password",
+              value: "Default SSH login password; a configured private key takes precedence",
+              type: "string",
+              required: false,
+              info: {text: 'For interactive backups, specify password on the server', link: '#/servers'},
             },
           ]
         },
@@ -93,14 +123,14 @@ export default {
         },
         {
           key: "archive",
-          value: "Archive dump file",
-          type: "string",
+          value: "Default archive setting; behavior depends on the database driver",
+          type: "boolean",
           required: false,
-          info: {text: '', link: ''}
+          info: {text: 'Default: true', link: ''}
         },
         {
           key: "location",
-          value: "Dump execution methode",
+          value: "Where backups are generated",
           type: "string",
           required: false,
           info: {text: 'Type: "server", default: "server"', link: ''}
@@ -114,38 +144,38 @@ export default {
         },
         {
           key: "dir_dump",
-          value: "Directory for saving dumps",
+          value: "Local source directory searched for older backups; does not set the local storage directory",
           type: "string",
           required: false,
-          info: {text: '', link: ''}
+          info: {text: 'Default: ./', link: ''}
         },
         {
           key: "dir_archived",
-          value: "Directory for moving old dumps",
+          value: "Local destination for older matching backups found in dir_dump",
           type: "string",
           required: false,
-          info: {text: 'need {%srv%}_{%db%} in template', link: ''}
+          info: {text: 'Default: ./archived; matches filenames beginning with server name, underscore, and database name', link: ''}
         },
         {
           key: "logging",
           value: "Create log file",
-          type: "string",
+          type: "boolean",
           required: false,
-          info: {text: '', link: ''}
+          info: {text: 'Default: true; log path is set with --file-log', link: ''}
         },
         {
           key: "retry_connect",
-          value: "Attempts reconnect to server (default 5)",
+          value: "Maximum connection attempts, including the first; retries apply to connection errors",
           type: "integer",
           required: false,
-          info: {text: 'default: 5', link: ''}
+          info: {text: 'Default: 3', link: ''}
         },
         {
           key: "remove_dump",
-          value: "Remove dump file after created",
+          value: "Remove the remote dump after successful upload; drivers may also use this for intermediate cleanup",
           type: "boolean",
           required: false,
-          info: {text: 'default: true', link: ''}
+          info: {text: 'Default: true; remote encrypted-copy cleanup is separate', link: ''}
         },
         {
           key: "storages",
@@ -156,10 +186,10 @@ export default {
         },
         {
           key: "parallel_download",
-          value: "Parallel upload dump file for several storages",
+          value: "Maximum number of storage transfers running concurrently",
           type: "integer",
           required: false,
-          info: {text: ' default: 2', link: ''}
+          info: {text: 'Default: 2; must be at least 1', link: ''}
         },
         {
           key: "encrypt",
@@ -194,11 +224,9 @@ export default {
         server_port: '22',
         driver: 'psql',
         ssh: {
-          private_key: '/User/.ssh/id_rsa',
-          passphrase: '123456',
-          is_passphrase: true
+          private_key: '/path/to/private_key',
+          is_passphrase: false
         },
-        password: '123456',
         dir_remote: '/root/dump/',
         template: '{%srv%}_{%db%}_{%datetime%}',
         archive: true,
@@ -207,7 +235,7 @@ export default {
         dir_dump: './dumps',
         dir_archived: './old',
         logging: true,
-        retry_connect: 5,
+        retry_connect: 3,
         remove_dump: true,
         parallel_download: 1,
       }
@@ -242,9 +270,9 @@ export default {
           settings: {
             ...this.configBase,
             shell: {
-              enable: true,
-              after: 'echo "run script before create dump',
-              before: 'echo "run script after create dump',
+              enabled: true,
+              before: 'echo "Starting backup"',
+              after: 'echo "Backup step completed"',
             }
           }
         }
@@ -255,9 +283,9 @@ export default {
           settings: {
             ...this.configBase,
             encrypt: {
-              enable: true,
+              enabled: true,
               type: 'aes',
-              password: '123456a',
+              password: 'CHANGE_ME',
             }
           }
         }
@@ -268,7 +296,7 @@ export default {
           settings: {
             ...this.configBase,
             docker: {
-              enable: true,
+              enabled: true,
               command: "docker compose --file /var/www/docker-compose.yaml exec -T postgres",
             }
           }
@@ -284,17 +312,17 @@ export default {
               'azure',
             ],
             shell: {
-              enable: true,
-              after: 'echo "run script before create dump',
-              before: 'echo "run script after create dump',
+              enabled: true,
+              before: 'echo "Starting backup"',
+              after: 'echo "Backup step completed"',
             },
             encrypt: {
-              enable: true,
+              enabled: true,
               type: 'aes',
-              password: '123456a',
+              password: 'CHANGE_ME',
             },
             docker: {
-              enable: true,
+              enabled: true,
               command: "docker compose --file /var/www/docker-compose.yaml exec -T postgres",
             }
           }

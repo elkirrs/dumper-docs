@@ -6,11 +6,39 @@
 
   <div class="pb-5">
     <v-alert border="start" variant="text" density="compact">
-      Configuration shell script. This shell script configuration can be used in several locations.
-      Priority in the global -> server -> database parameters.
-      If the global setting is set and you do not need to use script execution
-      for one of the databases or the server, you need to set
-      <Chip :items="['shell.enabled = false']"/>
+      <p>
+        Configure shell commands under <code>settings.shell</code>,
+        <code>servers.&lt;name&gt;.shell</code>, or
+        <code>databases.&lt;name&gt;.shell</code>. Database settings take
+        precedence over server settings, which take precedence over global
+        settings. Omitted settings inherit from the next level. Set
+        <code>shell.enabled: false</code> to disable inherited scripts.
+      </p>
+      <p>
+        Settings replace the inherited object rather than merging individual
+        fields: specifying only <code>before</code>, for example, does not
+        inherit <code>after</code>. An enabled setting with both commands empty
+        falls back to the next level. <code>enabled</code> defaults to true;
+        empty commands are skipped.
+      </p>
+      <p>
+        Commands execute on the SSH server as the configured SSH user, not
+        automatically inside a Docker container. Each runs in a separate
+        SSH session, so environment and directory changes do not carry over
+        to other commands. Invoke Docker explicitly if a script needs to run
+        inside a container.
+      </p>
+      <p>
+        <code>before</code> runs after connecting and before the backup.
+        <code>after</code> runs only after the backup step succeeds, before
+        upload to storage. A failed <code>before</code> stops the backup;
+        a failed <code>after</code> stops the subsequent upload. Do not rely
+        on <code>after</code> for cleanup after a failed backup.
+      </p>
+      <p>
+        Command output can be logged; avoid printing secrets. Use shell syntax
+        supported by the remote user and explicitly invoke Bash if needed.
+      </p>
     </v-alert>
   </div>
 
@@ -36,21 +64,21 @@ export default {
       configKeys: [
         {
           key: "enabled",
-          value: "Using run shell script befor and after create dump",
+          value: "Enable configured shell commands; defaults to true",
           type: "boolean",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "after",
-          value: "Run shell script after create dump",
+          value: "Run after the backup step succeeds and before upload",
           type: "string",
           required: false,
           info: {text: '', link: ''}
         },
         {
           key: "before",
-          value: "Run shell script before create dump",
+          value: "Run after connecting and before the backup",
           type: "string",
           required: false,
           info: {text: '', link: ''}
@@ -63,9 +91,9 @@ export default {
     configBase() {
       return {
         shell: {
-          enable: true,
-          after: 'echo "run script before create dump',
-          before: 'echo "run script after create dump',
+          enabled: true,
+          before: 'echo "Starting backup"',
+          after: 'echo "Backup step completed"',
         }
       }
     }
@@ -90,7 +118,7 @@ export default {
               host: "10.234.23.45",
               port: 22,
               user: "user_server",
-              key: '/root/.ssh/id_rsa.pub',
+              private_key: '/home/user_server/.ssh/id_rsa',
               ...this.configBase,
             }
           }
@@ -112,6 +140,25 @@ export default {
               storages: ["sftp"],
               remove_dump: true,
               ...this.configBase,
+            }
+          }
+        }
+      },
+      {
+        title: 'disable for database',
+        value: {
+          databases: {
+            db_one: {
+              title: "My DB PSQL #1",
+              name: "mydb",
+              user: "myuser",
+              password: "mypassword",
+              port: 5432,
+              driver: 'psql',
+              server: "srv-psql",
+              format: "plain",
+              storages: ["sftp"],
+              shell: { enabled: false },
             }
           }
         }

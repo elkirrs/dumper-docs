@@ -6,8 +6,24 @@
 
   <div class="pb-5">
     <v-alert border="start" variant="text" density="compact">
-      <p>Dumper use config file in different places</p>
-      <p>You must use YAML format.</p>
+      <p>
+        Dumper reads a YAML configuration with global settings, storages, SSH
+        servers, and databases. Replace the example hosts, paths, credentials,
+        and container commands before use.
+      </p>
+      <p>
+        This example uses a global SSH private key, which takes precedence over
+        server passwords. Docker is enabled only for the databases that set
+        it explicitly. Ensure container commands, utilities, credentials, and
+        paths match each server. For MongoDB BSON backups, mount the example
+        staging directory at the same path on the host and in the container.
+        The remote configuration server example is used during interactive
+        server selection.
+      </p>
+      <p>
+        Encryption passwords and storage credentials are placeholders; protect
+        the configuration and test backup and recovery before relying on it.
+      </p>
     </v-alert>
   </div>
 
@@ -27,15 +43,15 @@ export default {
   mounted() {
     this.yamlConfig = [
       {
-        title: 'Default',
+        title: 'Example',
         value: {
           "settings": {
             "db_port": "5432",
+            "server_port": "22",
             "driver": "psql",
             "ssh": {
-              "private_key": "path_your_key",
-              "passphrase": "your_passphrase",
-              "is_passphrase": true
+              "private_key": "/path/to/private_key",
+              "is_passphrase": false
             },
             "dir_remote": "/var/www/dump/",
             "template": "{%srv%}_{%db%}_{%datetime%}",
@@ -50,68 +66,73 @@ export default {
               "local"
             ],
             "encrypt": {
+              "enabled": true,
               "type": "aes",
-              "password": "123456"
+              "password": "CHANGE_ME"
             },
             "docker": {
+              "enabled": false,
               "command": "docker compose --file /var/www/docker-compose.yaml exec -T postgres"
             },
             "shell": {
+              "enabled": true,
               "before": "echo \"run script before create dump (settings)\"",
-              "after": "echo \"run script after created dump created dump (settings)\""
+              "after": "echo \"backup step completed (settings)\""
             }
           },
           "storages": {
             "local": {
+              "type": "local",
               "dir": "./dumps"
             },
             "ftp": {
+              "type": "ftp",
               "dir": "./uploads/dumps",
-              "host": "116.34.17.94",
+              "host": "ftp.example.com",
               "port": 21,
               "username": "ftpuser",
-              "password": "123456"
+              "password": "CHANGE_ME"
             },
             "sftp": {
+              "type": "sftp",
               "dir": "./dumps",
-              "host": "56.7.127.64",
+              "host": "sftp.example.com",
               "port": 22,
               "username": "sftpuser",
-              "private_key": "/Users/sftpuser/.ssh/id_rsa",
-              "passphrase": "123456"
+              "private_key": "/path/to/sftp_private_key"
             },
             "azure": {
-              "name": "name",
-              "shared_key": "shared_key",
-              "container": "data/dumps",
-              "endpoint": "https://<name_endpoint>.blob.core.windows.net",
+              "type": "azure",
+              "name": "STORAGE_ACCOUNT",
+              "shared_key": "CHANGE_ME",
+              "container": "dumps",
+              "endpoint": "https://example.blob.core.windows.net",
               "auth_type": "SharedKey"
             }
           },
           "servers": {
             "first-server": {
-              "name": "test server",
-              "host": "10.234.23.45",
+              "name": "first-server",
+              "host": "server1.example.com",
               "port": "22",
               "user": "user",
-              "password": "password",
               "shell": {
                 "enabled": true,
                 "before": "echo \"run script before create dump (server)\"",
-                "after": "echo \"run script after created dump created dump (server)\""
+                "after": "echo \"backup step completed (server)\""
               }
             },
             "second-server": {
-              "name": "mongo",
-              "host": "172.0.18.54",
+              "name": "mongo-server",
+              "host": "server2.example.com",
               "user": "root",
               "shell": {
                 "enabled": false
               }
             },
             "remote-config-server": {
-              "name": "mongo",
-              "host": "43.4.58.64",
+              "name": "remote-config-server",
+              "host": "server3.example.com",
               "user": "user",
               "port": 22,
               "conf_path": "/var/www/conf.yaml"
@@ -121,7 +142,7 @@ export default {
             "demo": {
               "name": "db_name_demo",
               "user": "demo_user",
-              "password": "password",
+              "password": "CHANGE_ME",
               "server": "first-server",
               "port": "5432",
               "driver": "psql",
@@ -131,6 +152,7 @@ export default {
                 "sftp"
               ],
               "docker": {
+                "enabled": true,
                 "command": "docker compose --file /var/www/docker-compose.yaml exec -T postgres"
               }
             },
@@ -138,7 +160,7 @@ export default {
             "mysql_db": {
               "name": "mysql_db_dumper",
               "user": "user",
-              "password": "password",
+              "password": "CHANGE_ME",
               "port": 3306,
               "driver": "mysql",
               "format": "sql",
@@ -157,7 +179,7 @@ export default {
             "mongo": {
               "name": "mongo_db_name",
               "user": "root",
-              "password": "mongo_password",
+              "password": "CHANGE_ME",
               "port": 27017,
               "driver": "mongo",
               "format": "bson",
@@ -168,27 +190,30 @@ export default {
               ],
               "options": {
                 "auth_source": "admin",
-                "ssl": true
+                "ssl": false,
+                "data_dir": "/tmp/dumper-mongo"
               },
               "remove_dump": false,
               "docker": {
+                "enabled": true,
                 "command": "docker compose --file /var/www/docker-compose.yaml exec -T mongodb"
               },
               "shell": {
                 "enabled": false
               },
               "encrypt": {
+                "enabled": true,
                 "type": "aes",
-                "password": "123456"
+                "password": "CHANGE_ME"
               }
             },
 
             "maria_db": {
               "name": "maria_db_dumper",
               "user": "user",
-              "password": "password",
+              "password": "CHANGE_ME",
               "port": 3306,
-              "driver": "mysql",
+              "driver": "mariadb",
               "format": "sql",
               "server": "first-server",
               "encrypt": {
@@ -203,8 +228,7 @@ export default {
 
             "redis_db": {
               "name": "redis_db_dumper",
-              "user": "user",
-              "password": "password",
+              "password": "CHANGE_ME",
               "port": 6379,
               "driver": "redis",
               "format": "rdb",
@@ -222,6 +246,7 @@ export default {
                 "enabled": false
               },
               "docker": {
+                "enabled": true,
                 "command": "docker compose --file /var/www/docker-compose.yaml exec -T redis"
               }
             }
